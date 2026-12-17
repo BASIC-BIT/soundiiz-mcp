@@ -153,6 +153,8 @@ describe('services (mock server)', () => {
       ['boolean', false],
       ['array', []],
       ['hexadecimal', '0x10'],
+      ['zero', 0],
+      ['the number of rows already received', '2'],
     ] as const)('retains the first reported total when the next one is %s', async (_, value) => {
       handle.state.reportedTotals = {
         syncs: (offset) => (offset ? value : ' 7 '),

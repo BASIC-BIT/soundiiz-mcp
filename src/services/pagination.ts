@@ -60,7 +60,8 @@ export async function collectPages<T>(
     const page = await readPage(items.length);
     items.push(...page.items);
     if (Number.isSafeInteger(page.total) && page.total >= 0) {
-      reportedTotal = page.total;
+      // An empty overrun page can report zero even though earlier rows are still missing.
+      reportedTotal = Math.max(reportedTotal ?? 0, page.total);
       if (items.length >= reportedTotal) return { items };
     }
     if (!page.items.length || items.length > 10_000) {

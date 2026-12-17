@@ -16,6 +16,18 @@ it('advances by returned items and stops on an empty page even when more are adv
   expect(result).toEqual({ items: [3, 7], truncated: true, reportedTotal: 500 });
 });
 
+it('keeps reading when a nonempty page lowers the total below an earlier count', async () => {
+  const result = await collectPages((offset) =>
+    Promise.resolve({
+      items: [offset],
+      offset,
+      limit: 1,
+      total: offset === 0 ? 3 : 2,
+    })
+  );
+  expect(result).toStrictEqual({ items: [0, 1, 2] });
+});
+
 it('permits the page at offset 10,000 and stops if the total keeps growing', async () => {
   const result = await collectPages((offset) =>
     Promise.resolve({

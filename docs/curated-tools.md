@@ -60,9 +60,10 @@ System (local-only):
 
 Automatic lists, overviews and the due-sync tool include `truncated: true` when a page is
 empty before the advertised end or the safety cap stops collection. In that case,
-`reportedTotal` is the last valid upstream count before any status or time filter, or
-`null` if no page supplied one. The returned totals and counts still describe only the
-rows collected and matched. Use the list tool with `paginated: true` to fetch a specific
+`reportedTotal` is the largest valid upstream count before any status or time filter, or
+`null` if no page supplied one. A smaller count on a later page cannot hide missing rows.
+The returned totals and counts still describe only the rows collected and matched.
+Use the list tool with `paginated: true` to fetch a specific
 page. Explicit pages keep their upstream `total` and omit both extra fields.
 
 ## Auto-generated layers
