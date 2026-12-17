@@ -145,6 +145,21 @@ function enforcePolicy(op: OperationDef, options?: CallOptions): void {
   }
 }
 
+function apiError(url: string, status: number, data: unknown): CallError {
+  const isClientError = status >= 400 && status < 500;
+  const errorMessage = isClientError ? extractErrorMessage(data) : undefined;
+  const message = errorMessage
+    ? `Soundiiz API returned ${status}: ${errorMessage}`
+    : `Soundiiz API returned ${status}`;
+  const payload: Record<string, unknown> = {
+    status,
+    url,
+    error: data,
+  };
+  if (errorMessage) payload.message = errorMessage;
+  return new CallError(message, status, payload);
+}
+
 export async function callOperation(input: CallInput): Promise<CallResult> {
   const { operationId, params = {}, body, options } = input;
   const op = getOperationOrThrow(operationId);
@@ -171,25 +186,7 @@ export async function callOperation(input: CallInput): Promise<CallResult> {
     const data = parseResponseText(text);
     const headersRecord = headersToRecord(res.headers);
 
-    if (options?.rawResponse) {
-      return { url, status: res.status, headers: headersRecord, data };
-    }
-
-    if (!res.ok) {
-      const isClientError = res.status >= 400 && res.status < 500;
-      const errorMessage = isClientError ? extractErrorMessage(data) : undefined;
-      const message = errorMessage
-        ? `Soundiiz API returned ${res.status}: ${errorMessage}`
-        : `Soundiiz API returned ${res.status}`;
-      const payload: Record<string, unknown> = {
-        status: res.status,
-        url,
-        error: data,
-      };
-      if (errorMessage) payload.message = errorMessage;
-      throw new CallError(message, res.status, payload);
-    }
-
+    if (!options?.rawResponse && !res.ok) throw apiError(url, res.status, data);
     return { url, status: res.status, headers: headersRecord, data };
   } catch (err) {
     if (err instanceof CallError) throw err;

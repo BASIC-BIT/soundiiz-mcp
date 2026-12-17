@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { authManager } from '../src/auth/index.js';
 import { resetConfigCacheForTest } from '../src/config/index.js';
-import { CallError } from '../src/core/client.js';
+import { CallError, callOperation } from '../src/core/client.js';
 import { clearAllForTest as clearCache } from '../src/services/cache.js';
 import { resetRateLimitForTest } from '../src/services/rateLimit.js';
 import {
@@ -100,6 +100,22 @@ describe('services (mock server)', () => {
     if (before === 0) return;
     await deleteSmartlink(handle.state.smartlinks[0]!.id, { internalOverrideWriteGate: true });
     expect(handle.state.smartlinks.length).toBe(before - 1);
+  });
+
+  it('exposes the same missing sync as a client error or a raw response', async () => {
+    const request = {
+      operationId: 'get_soundiiz_openapi_v1_merest_getmesyncsdetails',
+      params: { id: 999999 },
+    };
+    const data = { data: { status: 'error', message: 'SYNC_NOT_FOUND' } };
+    await expect(callOperation(request)).rejects.toMatchObject({
+      name: 'CallError',
+      status: 404,
+      message: 'Soundiiz API returned 404: SYNC_NOT_FOUND',
+      payload: { error: data, message: 'SYNC_NOT_FOUND' },
+    });
+    const raw = await callOperation({ ...request, options: { rawResponse: true } });
+    expect(raw).toMatchObject({ status: 404, data });
   });
 
   it('blocks writes when explicitly disabled', async () => {
