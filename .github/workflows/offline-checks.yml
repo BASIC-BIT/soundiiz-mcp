@@ -1,0 +1,35 @@
+name: Offline checks
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'bin/**'
+      - 'specs/**'
+      - 'test/**'
+      - 'scripts/**'
+      - 'package*.json'
+      - 'tsconfig*.json'
+      - 'vitest.config.*'
+      - 'eslint.config.*'
+      - '.github/workflows/offline-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # The mock server supplies test credentials. The native keychain is unnecessary.
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run build
