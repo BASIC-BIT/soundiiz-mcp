@@ -40,11 +40,14 @@ export interface MockSmartlink {
   status: 'draft' | 'published';
 }
 
+type ReportedTotal = number | ((offset: number) => unknown);
+
 export interface MockState {
   authToken: string;
   syncs: MockSync[];
   smartlinks: MockSmartlink[];
   triggers: number[];
+  reportedTotals?: { syncs: ReportedTotal; smartlinks: ReportedTotal };
 }
 
 export interface MockServerHandle {
@@ -55,7 +58,7 @@ export interface MockServerHandle {
 
 const TOKEN = 'test-token-123';
 
-function defaultState(): MockState {
+export function defaultState(): MockState {
   return {
     authToken: TOKEN,
     syncs: [
@@ -145,13 +148,20 @@ function defaultState(): MockState {
       },
     ],
     triggers: [],
+    reportedTotals: undefined,
   };
 }
 
-function paginate<T>(items: T[], offset: number, limit: number) {
+function paginate<T>(
+  items: T[],
+  offset: number,
+  limit: number,
+  reported: ReportedTotal = items.length
+) {
+  const total = typeof reported === 'function' ? reported(offset) : reported;
   const slice = items.slice(offset, offset + limit);
   // Real Soundiiz API returns offset/limit as strings; total as number. Match it.
-  return { items: slice, offset: String(offset), limit: String(limit), total: items.length };
+  return { items: slice, offset: String(offset), limit: String(limit), total };
 }
 
 function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
@@ -190,7 +200,7 @@ function handleSyncsRoutes(
   if (url.pathname === '/v1/me/syncs' && req.method === 'GET') {
     const offset = Number(url.searchParams.get('offset') ?? 0);
     const limit = Number(url.searchParams.get('limit') ?? 50);
-    send(res, 200, { data: paginate(state.syncs, offset, limit) });
+    send(res, 200, { data: paginate(state.syncs, offset, limit, state.reportedTotals?.syncs) });
     return true;
   }
   const detailMatch = /^\/v1\/me\/syncs\/(\d+)$/.exec(url.pathname);
@@ -235,7 +245,9 @@ function handleSmartlinksRoutes(
   if (url.pathname === '/v1/me/smartlinks' && req.method === 'GET') {
     const offset = Number(url.searchParams.get('offset') ?? 0);
     const limit = Number(url.searchParams.get('limit') ?? 50);
-    send(res, 200, { data: paginate(state.smartlinks, offset, limit) });
+    send(res, 200, {
+      data: paginate(state.smartlinks, offset, limit, state.reportedTotals?.smartlinks),
+    });
     return true;
   }
   const detailMatch = /^\/v1\/me\/smartlinks\/(\d+)$/.exec(url.pathname);

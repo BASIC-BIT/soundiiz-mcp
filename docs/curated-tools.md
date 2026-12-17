@@ -26,7 +26,7 @@ without paginating through the underlying API.
 User (read):
 
 - `soundiiz_me` — current user profile (id, username, email).
-- `soundiiz_auth_status` — local-only; verifies the configured key authenticates.
+- `soundiiz_auth_status` — verifies the configured key with `/v1/me` by default. Set `probe: false` to check only whether a key is loaded.
 
 Syncs (read):
 
@@ -53,8 +53,23 @@ SmartLinks (write):
 
 System (local-only):
 
-- `soundiiz_cache_invalidate` — invalidate cache. Args: `scope?` (`all`/`me`/`syncs`/`smartlinks`), `id?`.
+- `soundiiz_cache_invalidate` — invalidate cache. Args: `scope?` (`all`/`me`/`syncsList`/`syncDetail`/`smartlinksList`/`smartlinkDetail`), `id?`.
 - `soundiiz_config_get` — return the runtime config (with the API key redacted).
+
+## Partial collections
+
+Automatic lists, overviews and the due-sync tool include `truncated: true` when a page is
+empty before the advertised end or the safety cap stops collection. In that case,
+`reportedTotal` is the largest valid upstream count before any status or time filter, or
+`null` if no page supplied one. A smaller count on a later page cannot hide missing rows.
+The returned totals and counts still describe only the rows collected and matched.
+If the service never supplies a valid count, even a short page cannot confirm completeness.
+In that case the automatic tools return `truncated: true` with `reportedTotal: null`.
+
+Retries may reuse cached pages. To retry immediately, call `soundiiz_cache_invalidate`
+with `scope: "syncsList"` or `scope: "smartlinksList"`, then repeat the request.
+Use `paginated: true` for a specific page. Explicit pages omit the two extra fields.
+Their `total` is the upstream count before filtering, or `null` if missing or invalid.
 
 ## Auto-generated layers
 

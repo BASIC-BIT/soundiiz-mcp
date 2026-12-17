@@ -1,13 +1,15 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getConfig } from '../../config/index.js';
+import { coverageNote, pageInputs } from './collections.js';
+import { asToolError } from '../callError.js';
 import { CallError } from '../../core/client.js';
 import { checkSmartlinkAllowed } from '../../services/allowlist.js';
 import { consumeConfirmation, issueConfirmation } from '../../services/confirmations.js';
 import {
   deleteSmartlink,
   getSmartlink,
-  listAllSmartlinks,
+  readSmartlinkCollection,
   listSmartlinksPage,
   type SmartlinkSummary,
 } from '../../services/smartlinks/index.js';
@@ -28,26 +30,14 @@ function compactSmartlink(s: SmartlinkSummary) {
   };
 }
 
-function isCallError(err: unknown): err is CallError {
-  return err instanceof CallError;
-}
-
-function asToolError(err: unknown) {
-  if (isCallError(err)) {
-    return toolError(err.message, err.payload ?? { error: err.message });
-  }
-  return toolError((err as Error).message);
-}
-
 export function registerCuratedSmartlinkTools(server: McpServer): void {
   server.tool(
     'soundiiz_smartlinks_list',
-    'List Soundiiz SmartLinks as compact rows. Auto-paginates by default; pass paginated=true for one page.',
+    'List compact SmartLinks. Automatic totals count matches. Single-page totals precede the status filter.' +
+      coverageNote,
     {
-      paginated: z.boolean().optional(),
-      offset: z.number().int().nonnegative().optional(),
-      limit: z.number().int().min(1).max(100).optional(),
-      status: z.enum(['draft', 'published']).optional(),
+      ...pageInputs,
+      status: z.enum(['draft', 'published']).optional().describe('Filter returned rows by status.'),
     },
     async ({ paginated, offset, limit, status }) => {
       try {
@@ -61,9 +51,13 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
             items: filtered.map(compactSmartlink),
           });
         }
-        const all = await listAllSmartlinks();
+        const { items: all, ...coverage } = await readSmartlinkCollection();
         const filtered = status ? all.filter((s) => s.status === status) : all;
-        return toolJson({ total: filtered.length, items: filtered.map(compactSmartlink) });
+        return toolJson({
+          ...coverage,
+          total: filtered.length,
+          items: filtered.map(compactSmartlink),
+        });
       } catch (err) {
         return asToolError(err);
       }
@@ -79,7 +73,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
         const detail = await getSmartlink(id);
         return toolJson(detail);
       } catch (err) {
-        if (isCallError(err) && err.status === 404) {
+        if (err instanceof CallError && err.status === 404) {
           return toolJson({
             ok: false,
             status: 404,
@@ -94,11 +88,11 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
 
   server.tool(
     'soundiiz_smartlinks_overview',
-    'Counts across all SmartLinks: by status, by category, by platform across all link members; plus most-recently-updated.',
+    'Count SmartLinks by status, category and platform and list recent updates.' + coverageNote,
     { recentLimit: z.number().int().positive().max(50).optional().describe('Default 10') },
     async ({ recentLimit }) => {
       try {
-        const items = await listAllSmartlinks();
+        const { items, ...coverage } = await readSmartlinkCollection();
         const byStatus: Record<string, number> = {};
         const byCategory: Record<string, number> = {};
         const byPlatform: Record<string, number> = {};
@@ -114,6 +108,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
           .slice(0, recentLimit ?? 10)
           .map(compactSmartlink);
         return toolJson({
+          ...coverage,
           total: items.length,
           byStatus,
           byCategory,
@@ -160,7 +155,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
         const data = await deleteSmartlink(args.id, { internalOverrideWriteGate: true });
         return toolJson({ ok: true, data });
       } catch (err) {
-        if (isCallError(err) && err.status === 404) {
+        if (err instanceof CallError && err.status === 404) {
           return toolJson({ ok: false, status: 404, message: 'SMARTLINK_NOT_FOUND' });
         }
         return asToolError(err);

@@ -105,31 +105,33 @@ function extractRequestBody(requestBody: any): {
   return { schema, required };
 }
 
+function readOperation(path: string, pathItem: any, method: string, op: any): OperationDef | undefined {
+  const verb = method.toLowerCase();
+  if (!['get', 'post', 'put', 'delete', 'patch'].includes(verb)) return;
+  if (typeof op.operationId !== 'string' || !op.operationId) return;
+
+  const parameters = collectParameters(op, pathItem);
+  const requestBody = extractRequestBody(op.requestBody);
+  return {
+    operationId: op.operationId,
+    method: verb.toUpperCase(),
+    path,
+    tags: Array.isArray(op.tags) ? op.tags.map(String) : [],
+    description: typeof op.description === 'string' ? op.description : undefined,
+    parameters,
+    hasRequestBody: Boolean(op.requestBody),
+    requestBodySchema: requestBody.schema,
+    requestBodyRequired: requestBody.required,
+    responses: op.responses,
+  };
+}
+
 function buildIndex(spec: any): SpecIndex {
   const operations = new Map<string, OperationDef>();
-  const paths = spec?.paths ?? {};
-  for (const [pathKey, pathItem] of Object.entries<any>(paths)) {
+  for (const [pathKey, pathItem] of Object.entries<any>(spec?.paths ?? {})) {
     for (const [method, op] of Object.entries<any>(pathItem)) {
-      const m = method.toLowerCase();
-      if (!['get', 'post', 'put', 'delete', 'patch'].includes(m)) continue;
-      const operationId = typeof op.operationId === 'string' ? op.operationId : undefined;
-      if (!operationId) continue;
-      const parameters = collectParameters(op, pathItem);
-      const requestBody = extractRequestBody(op.requestBody);
-      const hasRequestBody = Boolean(op.requestBody);
-      const tags = Array.isArray(op.tags) ? op.tags.map(String) : [];
-      operations.set(operationId, {
-        operationId,
-        method: m.toUpperCase(),
-        path: pathKey,
-        tags,
-        description: typeof op.description === 'string' ? op.description : undefined,
-        parameters,
-        hasRequestBody,
-        requestBodySchema: requestBody.schema,
-        requestBodyRequired: requestBody.required,
-        responses: op.responses,
-      });
+      const operation = readOperation(pathKey, pathItem, method, op);
+      if (operation) operations.set(operation.operationId, operation);
     }
   }
   return { operations, raw: spec };

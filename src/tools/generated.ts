@@ -1,10 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z, type ZodTypeAny } from 'zod';
 import { getConfig } from '../config/index.js';
-import { CallError, callOperation } from '../core/client.js';
+import { asToolError } from './callError.js';
+import { callOperation } from '../core/client.js';
 import { getSpecIndex, type OperationDef, type OperationParam } from '../core/spec.js';
 import { readToolName, writeToolName } from '../utils/toolNames.js';
-import { toolError, toolJson } from '../utils/toolResponses.js';
+import { toolJson } from '../utils/toolResponses.js';
 
 function paramToZod(param: OperationParam): ZodTypeAny {
   const schema = (param.schema ?? {}) as { type?: string; pattern?: string };
@@ -65,10 +66,7 @@ export function registerGeneratedTools(server: McpServer): { read: number; write
         });
         return toolJson(result);
       } catch (err) {
-        if (err instanceof CallError) {
-          return toolError(err.message, err.payload ?? { error: err.message });
-        }
-        return toolError((err as Error).message);
+        return asToolError(err);
       }
     });
 

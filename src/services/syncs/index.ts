@@ -1,4 +1,5 @@
 import { callOperation, type CallOptions } from '../../core/client.js';
+import { collectPages, listPage, type Page } from '../pagination.js';
 import { invalidate, withCache } from '../cache.js';
 
 export interface SyncSourceOrDest {
@@ -34,55 +35,18 @@ export interface SyncDetail extends SyncSummary {
   } | null;
 }
 
-interface ListResponse {
-  data: {
-    items: SyncSummary[];
-    offset: number | string;
-    limit: number | string;
-    total: number | string;
-  };
-}
-
 interface DetailResponse {
   data: SyncDetail;
 }
 
-const DEFAULT_PAGE_SIZE = 100;
+export type ListPage = Page<SyncSummary>;
 
-export interface ListPage {
-  items: SyncSummary[];
-  offset: number;
-  limit: number;
-  total: number;
+export function listSyncsPage(offset?: number, limit?: number): Promise<ListPage> {
+  return listPage<SyncSummary>('syncsList', offset, limit);
 }
 
-export async function listSyncsPage(offset = 0, limit = DEFAULT_PAGE_SIZE): Promise<ListPage> {
-  return withCache('syncsList', `${offset}:${limit}`, async () => {
-    const result = await callOperation({
-      operationId: 'get_soundiiz_openapi_v1_merest_getmesyncs',
-      params: { offset, limit },
-    });
-    const page = (result.data as ListResponse).data;
-    return {
-      items: page.items,
-      offset: Number(page.offset),
-      limit: Number(page.limit),
-      total: Number(page.total),
-    };
-  });
-}
-
-export async function listAllSyncs(): Promise<SyncSummary[]> {
-  const all: SyncSummary[] = [];
-  let offset = 0;
-  for (;;) {
-    const page = await listSyncsPage(offset, DEFAULT_PAGE_SIZE);
-    all.push(...page.items);
-    offset += page.items.length;
-    if (page.items.length === 0 || offset >= page.total) break;
-    if (offset > 10_000) break; // safety
-  }
-  return all;
+export function readSyncCollection() {
+  return collectPages(listSyncsPage);
 }
 
 export async function getSync(id: number): Promise<SyncDetail> {
