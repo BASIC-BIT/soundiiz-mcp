@@ -1,9 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { authManager } from '../../auth/index.js';
+import { asToolError } from '../callError.js';
 import { CallError, callOperation } from '../../core/client.js';
 import { getMe } from '../../services/users/index.js';
-import { toolError, toolJson } from '../../utils/toolResponses.js';
+import { toolJson } from '../../utils/toolResponses.js';
 
 export function registerCuratedUserTools(server: McpServer): void {
   server.tool(
@@ -15,10 +16,7 @@ export function registerCuratedUserTools(server: McpServer): void {
         const me = await getMe();
         return toolJson(me);
       } catch (err) {
-        if (err instanceof CallError) {
-          return toolError(err.message, err.payload ?? { error: err.message });
-        }
-        return toolError((err as Error).message);
+        return asToolError(err);
       }
     }
   );

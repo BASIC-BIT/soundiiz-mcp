@@ -1,4 +1,5 @@
 import { callOperation, type CallOptions } from '../../core/client.js';
+import { collectPages, listPage, type Page } from '../pagination.js';
 import { invalidate, withCache } from '../cache.js';
 
 export interface SmartlinkLink {
@@ -24,55 +25,22 @@ export interface SmartlinkSummary {
   status: 'draft' | 'published';
 }
 
-interface ListResponse {
-  data: {
-    items: SmartlinkSummary[];
-    offset: number | string;
-    limit: number | string;
-    total: number | string;
-  };
-}
-
 interface DetailResponse {
   data: SmartlinkSummary;
 }
 
-const DEFAULT_PAGE_SIZE = 100;
+export type ListPage = Page<SmartlinkSummary>;
 
-export interface ListPage {
-  items: SmartlinkSummary[];
-  offset: number;
-  limit: number;
-  total: number;
+export function listSmartlinksPage(offset?: number, limit?: number): Promise<ListPage> {
+  return listPage<SmartlinkSummary>('smartlinksList', offset, limit);
 }
 
-export async function listSmartlinksPage(offset = 0, limit = DEFAULT_PAGE_SIZE): Promise<ListPage> {
-  return withCache('smartlinksList', `${offset}:${limit}`, async () => {
-    const result = await callOperation({
-      operationId: 'get_soundiiz_openapi_v1_merest_getmesmartlinks',
-      params: { offset, limit },
-    });
-    const page = (result.data as ListResponse).data;
-    return {
-      items: page.items,
-      offset: Number(page.offset),
-      limit: Number(page.limit),
-      total: Number(page.total),
-    };
-  });
+export function readSmartlinkCollection() {
+  return collectPages(listSmartlinksPage);
 }
 
 export async function listAllSmartlinks(): Promise<SmartlinkSummary[]> {
-  const all: SmartlinkSummary[] = [];
-  let offset = 0;
-  for (;;) {
-    const page = await listSmartlinksPage(offset, DEFAULT_PAGE_SIZE);
-    all.push(...page.items);
-    offset += page.items.length;
-    if (page.items.length === 0 || offset >= page.total) break;
-    if (offset > 10_000) break;
-  }
-  return all;
+  return (await readSmartlinkCollection()).items;
 }
 
 export async function getSmartlink(id: number): Promise<SmartlinkSummary> {

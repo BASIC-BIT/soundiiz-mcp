@@ -1,13 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getConfig } from '../../config/index.js';
+import { asToolError } from '../callError.js';
 import { CallError } from '../../core/client.js';
 import { checkSmartlinkAllowed } from '../../services/allowlist.js';
 import { consumeConfirmation, issueConfirmation } from '../../services/confirmations.js';
 import {
   deleteSmartlink,
   getSmartlink,
-  listAllSmartlinks,
+  readSmartlinkCollection,
   listSmartlinksPage,
   type SmartlinkSummary,
 } from '../../services/smartlinks/index.js';
@@ -26,17 +27,6 @@ function compactSmartlink(s: SmartlinkSummary) {
     updatedDate: s.updatedDate,
     subDomain: s.subDomain,
   };
-}
-
-function isCallError(err: unknown): err is CallError {
-  return err instanceof CallError;
-}
-
-function asToolError(err: unknown) {
-  if (isCallError(err)) {
-    return toolError(err.message, err.payload ?? { error: err.message });
-  }
-  return toolError((err as Error).message);
 }
 
 export function registerCuratedSmartlinkTools(server: McpServer): void {
@@ -61,9 +51,13 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
             items: filtered.map(compactSmartlink),
           });
         }
-        const all = await listAllSmartlinks();
+        const { items: all, truncated } = await readSmartlinkCollection();
         const filtered = status ? all.filter((s) => s.status === status) : all;
-        return toolJson({ total: filtered.length, items: filtered.map(compactSmartlink) });
+        return toolJson({
+          truncated,
+          total: filtered.length,
+          items: filtered.map(compactSmartlink),
+        });
       } catch (err) {
         return asToolError(err);
       }
@@ -79,7 +73,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
         const detail = await getSmartlink(id);
         return toolJson(detail);
       } catch (err) {
-        if (isCallError(err) && err.status === 404) {
+        if (err instanceof CallError && err.status === 404) {
           return toolJson({
             ok: false,
             status: 404,
@@ -98,7 +92,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
     { recentLimit: z.number().int().positive().max(50).optional().describe('Default 10') },
     async ({ recentLimit }) => {
       try {
-        const items = await listAllSmartlinks();
+        const { items, truncated } = await readSmartlinkCollection();
         const byStatus: Record<string, number> = {};
         const byCategory: Record<string, number> = {};
         const byPlatform: Record<string, number> = {};
@@ -114,6 +108,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
           .slice(0, recentLimit ?? 10)
           .map(compactSmartlink);
         return toolJson({
+          truncated,
           total: items.length,
           byStatus,
           byCategory,
@@ -160,7 +155,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
         const data = await deleteSmartlink(args.id, { internalOverrideWriteGate: true });
         return toolJson({ ok: true, data });
       } catch (err) {
-        if (isCallError(err) && err.status === 404) {
+        if (err instanceof CallError && err.status === 404) {
           return toolJson({ ok: false, status: 404, message: 'SMARTLINK_NOT_FOUND' });
         }
         return asToolError(err);

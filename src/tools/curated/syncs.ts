@@ -1,13 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getConfig } from '../../config/index.js';
+import { asToolError } from '../callError.js';
 import { CallError } from '../../core/client.js';
 import { checkSyncAllowed } from '../../services/allowlist.js';
 import { consumeConfirmation, issueConfirmation } from '../../services/confirmations.js';
 import {
   deleteSync,
   getSync,
-  listAllSyncs,
+  readSyncCollection,
   listSyncsPage,
   triggerSync,
   type SyncDetail,
@@ -30,17 +31,6 @@ function compactSync(s: SyncSummary) {
   };
 }
 
-function isCallError(err: unknown): err is CallError {
-  return err instanceof CallError;
-}
-
-function asToolError(err: unknown) {
-  if (isCallError(err)) {
-    return toolError(err.message, err.payload ?? { error: err.message });
-  }
-  return toolError((err as Error).message);
-}
-
 export function registerCuratedSyncTools(server: McpServer): void {
   server.tool(
     'soundiiz_syncs_list',
@@ -61,8 +51,8 @@ export function registerCuratedSyncTools(server: McpServer): void {
             items: page.items.map(compactSync),
           });
         }
-        const all = await listAllSyncs();
-        return toolJson({ total: all.length, items: all.map(compactSync) });
+        const { items: all, truncated } = await readSyncCollection();
+        return toolJson({ truncated, total: all.length, items: all.map(compactSync) });
       } catch (err) {
         return asToolError(err);
       }
@@ -78,7 +68,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
         const detail = await getSync(id);
         return toolJson(detail);
       } catch (err) {
-        if (isCallError(err) && err.status === 404) {
+        if (err instanceof CallError && err.status === 404) {
           return toolJson({
             ok: false,
             status: 404,
@@ -100,7 +90,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
     },
     async ({ dueWithinHours, recentFailureLimit }) => {
       try {
-        const items = await listAllSyncs();
+        const { items, truncated } = await readSyncCollection();
         const now = Math.floor(Date.now() / 1000);
         const window = (dueWithinHours ?? 24) * 3600;
         const failureLimit = recentFailureLimit ?? 10;
@@ -144,6 +134,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
         }
 
         return toolJson({
+          truncated,
           total: items.length,
           byStatus,
           byFrequency,
@@ -163,14 +154,19 @@ export function registerCuratedSyncTools(server: McpServer): void {
     { withinHours: z.number().positive().optional() },
     async ({ withinHours }) => {
       try {
-        const items = await listAllSyncs();
+        const { items, truncated } = await readSyncCollection();
         const now = Math.floor(Date.now() / 1000);
         const window = (withinHours ?? 24) * 3600;
         const due = items
           .filter((s) => s.scheduled && s.nextExecutionDate && s.nextExecutionDate - now <= window)
           .sort((a, b) => (a.nextExecutionDate ?? 0) - (b.nextExecutionDate ?? 0))
           .map(compactSync);
-        return toolJson({ withinHours: withinHours ?? 24, count: due.length, items: due });
+        return toolJson({
+          truncated,
+          withinHours: withinHours ?? 24,
+          count: due.length,
+          items: due,
+        });
       } catch (err) {
         return asToolError(err);
       }
@@ -205,13 +201,12 @@ function registerSyncWriteTools(server: McpServer): void {
           message: raw?.data?.message ?? null,
         });
       } catch (err) {
-        if (isCallError(err) && err.status === 409) {
+        if (err instanceof CallError && err.status === 409) {
           return toolJson({
             ok: false,
             status: 409,
             message: err.message,
-            hint:
-              'Either this sync is already in progress (SYNC_PROCESSING/SYNC_PENDING) or you have too many concurrent syncs (TOO_MANY_SYNCS_IN_PROGRESS). Wait, then retry.',
+            hint: 'Either this sync is already in progress (SYNC_PROCESSING/SYNC_PENDING) or you have too many concurrent syncs (TOO_MANY_SYNCS_IN_PROGRESS). Wait, then retry.',
           });
         }
         return asToolError(err);
@@ -253,7 +248,7 @@ function registerSyncWriteTools(server: McpServer): void {
         const data = await deleteSync(args.id, { internalOverrideWriteGate: true });
         return toolJson({ ok: true, data });
       } catch (err) {
-        if (isCallError(err) && err.status === 409) {
+        if (err instanceof CallError && err.status === 409) {
           return toolJson({
             ok: false,
             status: 409,
@@ -261,7 +256,7 @@ function registerSyncWriteTools(server: McpServer): void {
             hint: 'Sync is currently processing or pending. Wait for it to finish before deleting.',
           });
         }
-        if (isCallError(err) && err.status === 404) {
+        if (err instanceof CallError && err.status === 404) {
           return toolJson({ ok: false, status: 404, message: 'SYNC_NOT_FOUND' });
         }
         return asToolError(err);

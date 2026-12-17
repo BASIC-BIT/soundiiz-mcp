@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { CallError, callOperation } from '../core/client.js';
+import { asToolError } from './callError.js';
+import { callOperation } from '../core/client.js';
 import { getSpecIndex } from '../core/spec.js';
 import { toolError, toolJson } from '../utils/toolResponses.js';
 
@@ -29,10 +30,7 @@ export function registerRawTools(server: McpServer): void {
         });
         return toolJson(result);
       } catch (err) {
-        if (err instanceof CallError) {
-          return toolError(err.message, err.payload ?? { error: err.message });
-        }
-        return toolError((err as Error).message);
+        return asToolError(err);
       }
     }
   );

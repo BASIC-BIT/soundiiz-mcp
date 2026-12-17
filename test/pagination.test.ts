@@ -1,0 +1,36 @@
+import { expect, it } from 'vitest';
+import { collectPages } from '../src/services/pagination.js';
+
+it('advances by returned items and stops on an empty page even when more are advertised', async () => {
+  const offsets: number[] = [];
+  const result = await collectPages((offset) => {
+    offsets.push(offset);
+    return Promise.resolve({ items: offset ? [] : [3, 7], offset, limit: 100, total: 500 });
+  });
+  expect(offsets).toEqual([0, 2]);
+  expect(result).toEqual({ items: [3, 7], truncated: true });
+});
+
+it('permits the page at offset 10,000 and stops if the total keeps growing', async () => {
+  const result = await collectPages((offset) =>
+    Promise.resolve({
+      items: Array(100).fill(offset),
+      offset,
+      limit: 100,
+      total: offset + 500,
+    })
+  );
+  expect(result.truncated).toBe(true);
+  expect(result.items).toHaveLength(10_100);
+  expect(result.items.at(-1)).toBe(10_000);
+});
+
+it.each([[], [1, 2]].map((items) => ({ items })))(
+  'leaves complete results unmarked for $items',
+  async ({ items }) => {
+    const result = await collectPages((offset) =>
+      Promise.resolve({ items, offset, limit: 100, total: items.length })
+    );
+    expect(result).toEqual({ items });
+  }
+);

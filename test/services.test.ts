@@ -18,7 +18,12 @@ import {
   triggerSync,
 } from '../src/services/syncs/index.js';
 import { getMe } from '../src/services/users/index.js';
-import { clearMockEnv, setupMockEnv, startMockServer, type MockServerHandle } from './mockServer.js';
+import {
+  clearMockEnv,
+  setupMockEnv,
+  startMockServer,
+  type MockServerHandle,
+} from './mockServer.js';
 
 describe('services (mock server)', () => {
   let handle: MockServerHandle;
@@ -48,6 +53,43 @@ describe('services (mock server)', () => {
   it('GET /v1/me', async () => {
     const me = await getMe();
     expect(me.username).toBe('tester');
+  });
+
+  it('keeps concurrent SmartLink and sync pages in separate caches and in server order', async () => {
+    const { syncs, smartlinks } = handle.state;
+    const cacheSetting = process.env.SOUNDIIZ_MCP_CACHE_ENABLED;
+    process.env.SOUNDIIZ_MCP_CACHE_ENABLED = 'true';
+    resetConfigCacheForTest();
+    try {
+      handle.state.syncs = Array.from({ length: 201 }, (_, index) => ({
+        ...syncs[0]!,
+        id: index + 1,
+      }));
+      handle.state.smartlinks = Array.from({ length: 103 }, (_, index) => ({
+        ...smartlinks[0]!,
+        id: index + 501,
+      }));
+      const [allSyncs, links] = await Promise.all([listAllSyncs(), listAllSmartlinks()]);
+      expect(allSyncs).toEqual(handle.state.syncs);
+      expect(links).toEqual(handle.state.smartlinks);
+      expect(await listSmartlinksPage(100, 2)).toEqual({
+        items: handle.state.smartlinks.slice(100, 102),
+        offset: 100,
+        limit: 2,
+        total: 103,
+      });
+
+      // The two identical page keys must hit distinct caches even after both requests finish.
+      handle.state.syncs = [];
+      handle.state.smartlinks = [];
+      expect((await listSyncsPage(0, 100)).items).toEqual(allSyncs.slice(0, 100));
+      expect((await listSmartlinksPage(0, 100)).items).toEqual(links.slice(0, 100));
+    } finally {
+      if (cacheSetting === undefined) delete process.env.SOUNDIIZ_MCP_CACHE_ENABLED;
+      else process.env.SOUNDIIZ_MCP_CACHE_ENABLED = cacheSetting;
+      resetConfigCacheForTest();
+      Object.assign(handle.state, { syncs, smartlinks });
+    }
   });
 
   it('lists syncs paginated and unrolled', async () => {
