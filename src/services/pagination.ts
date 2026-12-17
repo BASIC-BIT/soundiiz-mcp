@@ -5,7 +5,7 @@ export interface Page<T> {
   items: T[];
   offset: number;
   limit: number;
-  total: number;
+  total: number | null;
 }
 
 interface WirePage<T> {
@@ -15,10 +15,10 @@ interface WirePage<T> {
   total?: unknown;
 }
 
-function parseTotal(value: unknown): number {
+function parseTotal(value: unknown): number | null {
   // Missing totals must stay unknown. Number(null) and Number('') would end collection early.
-  if (typeof value === 'number') return value;
-  return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : Number.NaN;
+  const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
 const listOperations = {
@@ -59,7 +59,7 @@ export async function collectPages<T>(
   for (;;) {
     const page = await readPage(items.length);
     items.push(...page.items);
-    if (Number.isSafeInteger(page.total) && page.total >= 0) {
+    if (page.total !== null && Number.isSafeInteger(page.total) && page.total >= 0) {
       // An empty overrun page can report zero even though earlier rows are still missing.
       reportedTotal = Math.max(reportedTotal ?? 0, page.total);
     }

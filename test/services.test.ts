@@ -21,6 +21,8 @@ import {
   listSyncsPage,
   triggerSync,
 } from '../src/services/syncs/index.js';
+import { registerCacheTools } from '../src/tools/cache.js';
+import { registerCuratedUserTools } from '../src/tools/curated/users.js';
 import { registerCuratedSmartlinkTools } from '../src/tools/curated/smartlinks.js';
 import { registerCuratedSyncTools } from '../src/tools/curated/syncs.js';
 import { getMe } from '../src/services/users/index.js';
@@ -99,6 +101,8 @@ describe('services (mock server)', () => {
     const client = new Client({ name: 'test-client', version: '1' });
 
     beforeAll(async () => {
+      registerCacheTools(server);
+      registerCuratedUserTools(server);
       registerCuratedSyncTools(server);
       registerCuratedSmartlinkTools(server);
       const [localClient, localServer] = InMemoryTransport.createLinkedPair();
@@ -124,6 +128,39 @@ describe('services (mock server)', () => {
       return JSON.parse(first.text);
     }
 
+    it('reports a rejected probe without treating it as a successful raw response', async () => {
+      expect(await read('auth_status', {})).toStrictEqual({ ok: true, hasKey: true, probed: true });
+      handle.state.authToken = 'mock-service-changed';
+      expect(await read('auth_status', { probe: false })).toStrictEqual({
+        ok: true,
+        hasKey: true,
+        probed: false,
+      });
+      expect(await read('auth_status', {})).toMatchObject({
+        ok: false,
+        hasKey: true,
+        probed: true,
+        status: 401,
+      });
+    });
+
+    it('explains pre-filter counts in the public collection tool descriptions', async () => {
+      const { tools } = await client.listTools();
+      const collections = tools.filter(({ name }) =>
+        /^soundiiz_(smartlinks|syncs)_(list|overview|due)$/.test(name)
+      );
+      expect(collections).toHaveLength(5);
+      for (const tool of collections) {
+        expect(tool.description).toMatch(/reportedTotal.*before filter/);
+      }
+    });
+
+    it('returns a null count when an explicit page has no usable upstream total', async () => {
+      handle.state.reportedTotals = { syncs: () => null, smartlinks: () => '  ' };
+      expect((await listSyncsPage(0, 50)).total).toBeNull();
+      expect(await read('smartlinks_list', { paginated: true })).toMatchObject({ total: null });
+    });
+
     it.each([
       ['syncs_list', {}, { total: 2 }, 7],
       ['syncs_overview', {}, { total: 2, byStatus: { idle: 2 } }, 7],
@@ -136,7 +173,8 @@ describe('services (mock server)', () => {
         const partial = await read(tool, args);
         delete handle.state.reportedTotals;
         expect(await read(tool, args)).toStrictEqual(partial);
-        clearCache();
+        const scope = tool.startsWith('syncs_') ? 'syncsList' : 'smartlinksList';
+        expect(await read('cache_invalidate', { scope })).toMatchObject({ ok: true, scope });
         const complete = await read(tool, args);
         expect(complete).toMatchObject(expected);
         expect(complete).not.toHaveProperty('truncated');

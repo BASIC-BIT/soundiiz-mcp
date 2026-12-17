@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getConfig } from '../../config/index.js';
+import { coverageNote, pageInputs } from './collections.js';
 import { asToolError } from '../callError.js';
 import { CallError } from '../../core/client.js';
 import { checkSmartlinkAllowed } from '../../services/allowlist.js';
@@ -32,12 +33,11 @@ function compactSmartlink(s: SmartlinkSummary) {
 export function registerCuratedSmartlinkTools(server: McpServer): void {
   server.tool(
     'soundiiz_smartlinks_list',
-    'List Soundiiz SmartLinks as compact rows. Auto-paginates by default; pass paginated=true for one page.',
+    'List compact SmartLinks. Automatic totals count matches. Single-page totals precede the status filter.' +
+      coverageNote,
     {
-      paginated: z.boolean().optional(),
-      offset: z.number().int().nonnegative().optional(),
-      limit: z.number().int().min(1).max(100).optional(),
-      status: z.enum(['draft', 'published']).optional(),
+      ...pageInputs,
+      status: z.enum(['draft', 'published']).optional().describe('Filter returned rows by status.'),
     },
     async ({ paginated, offset, limit, status }) => {
       try {
@@ -88,7 +88,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
 
   server.tool(
     'soundiiz_smartlinks_overview',
-    'Counts across all SmartLinks: by status, by category, by platform across all link members; plus most-recently-updated.',
+    'Count SmartLinks by status, category and platform and list recent updates.' + coverageNote,
     { recentLimit: z.number().int().positive().max(50).optional().describe('Default 10') },
     async ({ recentLimit }) => {
       try {

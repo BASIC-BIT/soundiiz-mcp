@@ -23,7 +23,7 @@ export function registerCuratedUserTools(server: McpServer): void {
 
   server.tool(
     'soundiiz_auth_status',
-    'Check whether a Soundiiz API key is loaded and authenticates against /v1/me. Local-only call.',
+    'Check for a loaded key and verify it with /v1/me. Set probe=false for a local check only.',
     { probe: z.boolean().optional().describe('Probe /v1/me to verify key (default true)') },
     async ({ probe }) => {
       const hasKey = authManager.hasKey();
@@ -41,7 +41,6 @@ export function registerCuratedUserTools(server: McpServer): void {
       try {
         await callOperation({
           operationId: 'get_soundiiz_openapi_v1_merest_getme',
-          options: { rawResponse: true },
         });
         return toolJson({ ok: true, hasKey: true, probed: true });
       } catch (err) {

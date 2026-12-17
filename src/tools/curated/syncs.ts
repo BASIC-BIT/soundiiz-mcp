@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getConfig } from '../../config/index.js';
+import { coverageNote, pageInputs } from './collections.js';
 import { asToolError } from '../callError.js';
 import { CallError } from '../../core/client.js';
 import { checkSyncAllowed } from '../../services/allowlist.js';
@@ -34,11 +35,9 @@ function compactSync(s: SyncSummary) {
 export function registerCuratedSyncTools(server: McpServer): void {
   server.tool(
     'soundiiz_syncs_list',
-    'List Soundiiz syncs as compact rows. Auto-paginates by default; pass paginated=true for a single page.',
+    'List compact syncs. Fetches all pages by default.' + coverageNote,
     {
-      paginated: z.boolean().optional().describe('If true, return only one page.'),
-      offset: z.number().int().nonnegative().optional(),
-      limit: z.number().int().min(1).max(100).optional(),
+      ...pageInputs,
     },
     async ({ paginated, offset, limit }) => {
       try {
@@ -83,7 +82,8 @@ export function registerCuratedSyncTools(server: McpServer): void {
 
   server.tool(
     'soundiiz_syncs_overview',
-    'Counts and shortlists across all syncs: by status, by frequency, by source/destination platform pair, plus dueSoon and recentFailures.',
+    'Count syncs by status, frequency and platform pair and list upcoming runs and recent failures.' +
+      coverageNote,
     {
       dueWithinHours: z.number().positive().optional().describe('Default 24'),
       recentFailureLimit: z.number().int().positive().max(50).optional().describe('Default 10'),
@@ -150,7 +150,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
 
   server.tool(
     'soundiiz_syncs_due',
-    'Return syncs scheduled to run within the given window (default 24 hours).',
+    'Return syncs scheduled to run within the given window (default 24 hours).' + coverageNote,
     { withinHours: z.number().positive().optional() },
     async ({ withinHours }) => {
       try {

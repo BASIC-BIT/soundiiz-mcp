@@ -36,7 +36,7 @@ it('stops at the earlier advertised total if the last nonempty page omits its co
       items: [1, 2, 3].slice(offset, offset + 2),
       offset,
       limit: 2,
-      total: offset ? Number.NaN : 3,
+      total: offset ? null : 3,
     });
   });
   expect(offsets).toEqual([0, 2]);
@@ -76,7 +76,7 @@ it.each([null, 100])(
         items: offset ? [] : [1],
         offset,
         limit: 100,
-        total: offset ? Number.NaN : (initial ?? Number.NaN),
+        total: offset ? null : initial,
       })
     );
     expect(result).toStrictEqual({ items: [1], truncated: true, reportedTotal: initial });
