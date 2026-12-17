@@ -51,10 +51,10 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
             items: filtered.map(compactSmartlink),
           });
         }
-        const { items: all, truncated } = await readSmartlinkCollection();
+        const { items: all, ...coverage } = await readSmartlinkCollection();
         const filtered = status ? all.filter((s) => s.status === status) : all;
         return toolJson({
-          truncated,
+          ...coverage,
           total: filtered.length,
           items: filtered.map(compactSmartlink),
         });
@@ -92,7 +92,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
     { recentLimit: z.number().int().positive().max(50).optional().describe('Default 10') },
     async ({ recentLimit }) => {
       try {
-        const { items, truncated } = await readSmartlinkCollection();
+        const { items, ...coverage } = await readSmartlinkCollection();
         const byStatus: Record<string, number> = {};
         const byCategory: Record<string, number> = {};
         const byPlatform: Record<string, number> = {};
@@ -108,7 +108,7 @@ export function registerCuratedSmartlinkTools(server: McpServer): void {
           .slice(0, recentLimit ?? 10)
           .map(compactSmartlink);
         return toolJson({
-          truncated,
+          ...coverage,
           total: items.length,
           byStatus,
           byCategory,

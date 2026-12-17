@@ -51,8 +51,8 @@ export function registerCuratedSyncTools(server: McpServer): void {
             items: page.items.map(compactSync),
           });
         }
-        const { items: all, truncated } = await readSyncCollection();
-        return toolJson({ truncated, total: all.length, items: all.map(compactSync) });
+        const { items: all, ...coverage } = await readSyncCollection();
+        return toolJson({ ...coverage, total: all.length, items: all.map(compactSync) });
       } catch (err) {
         return asToolError(err);
       }
@@ -90,7 +90,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
     },
     async ({ dueWithinHours, recentFailureLimit }) => {
       try {
-        const { items, truncated } = await readSyncCollection();
+        const { items, ...coverage } = await readSyncCollection();
         const now = Math.floor(Date.now() / 1000);
         const window = (dueWithinHours ?? 24) * 3600;
         const failureLimit = recentFailureLimit ?? 10;
@@ -134,7 +134,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
         }
 
         return toolJson({
-          truncated,
+          ...coverage,
           total: items.length,
           byStatus,
           byFrequency,
@@ -154,7 +154,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
     { withinHours: z.number().positive().optional() },
     async ({ withinHours }) => {
       try {
-        const { items, truncated } = await readSyncCollection();
+        const { items, ...coverage } = await readSyncCollection();
         const now = Math.floor(Date.now() / 1000);
         const window = (withinHours ?? 24) * 3600;
         const due = items
@@ -162,7 +162,7 @@ export function registerCuratedSyncTools(server: McpServer): void {
           .sort((a, b) => (a.nextExecutionDate ?? 0) - (b.nextExecutionDate ?? 0))
           .map(compactSync);
         return toolJson({
-          truncated,
+          ...coverage,
           withinHours: withinHours ?? 24,
           count: due.length,
           items: due,

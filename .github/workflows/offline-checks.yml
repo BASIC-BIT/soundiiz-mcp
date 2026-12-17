@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: offline-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -18,7 +22,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      # The mock server supplies test credentials. The native keychain is unnecessary.
+      # The mock server supplies test credentials. Native keychain installation and
+      # loading are outside this offline job. Do not run dependency hooks on PRs.
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm run build

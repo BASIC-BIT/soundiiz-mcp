@@ -1,4 +1,8 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authManager } from '../src/auth/index.js';
 import { resetConfigCacheForTest } from '../src/config/index.js';
 import { CallError, callOperation } from '../src/core/client.js';
@@ -17,9 +21,12 @@ import {
   listSyncsPage,
   triggerSync,
 } from '../src/services/syncs/index.js';
+import { registerCuratedSmartlinkTools } from '../src/tools/curated/smartlinks.js';
+import { registerCuratedSyncTools } from '../src/tools/curated/syncs.js';
 import { getMe } from '../src/services/users/index.js';
 import {
   clearMockEnv,
+  defaultState,
   setupMockEnv,
   startMockServer,
   type MockServerHandle,
@@ -43,10 +50,15 @@ describe('services (mock server)', () => {
   });
 
   beforeEach(() => {
+    Object.assign(handle.state, defaultState());
+    vi.stubEnv('SOUNDIIZ_MCP_CACHE_ENABLED', 'true');
+    resetConfigCacheForTest();
     clearCache();
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigCacheForTest();
     clearCache();
   });
 
@@ -57,42 +69,96 @@ describe('services (mock server)', () => {
 
   it('keeps concurrent SmartLink and sync pages in separate caches and in server order', async () => {
     const { syncs, smartlinks } = handle.state;
-    const cacheSetting = process.env.SOUNDIIZ_MCP_CACHE_ENABLED;
-    process.env.SOUNDIIZ_MCP_CACHE_ENABLED = 'true';
-    resetConfigCacheForTest();
-    try {
-      handle.state.syncs = Array.from({ length: 201 }, (_, index) => ({
-        ...syncs[0]!,
-        id: index + 1,
-      }));
-      handle.state.smartlinks = Array.from({ length: 103 }, (_, index) => ({
-        ...smartlinks[0]!,
-        id: index + 501,
-      }));
-      const [allSyncs, links] = await Promise.all([
-        readSyncCollection(),
-        readSmartlinkCollection(),
-      ]);
-      expect(allSyncs).toStrictEqual({ items: handle.state.syncs });
-      expect(links).toStrictEqual({ items: handle.state.smartlinks });
-      expect(await listSmartlinksPage(100, 2)).toEqual({
-        items: handle.state.smartlinks.slice(100, 102),
-        offset: 100,
-        limit: 2,
-        total: 103,
-      });
+    handle.state.syncs = Array.from({ length: 201 }, (_, index) => ({
+      ...syncs[0]!,
+      id: index + 1,
+    }));
+    handle.state.smartlinks = Array.from({ length: 103 }, (_, index) => ({
+      ...smartlinks[0]!,
+      id: index + 501,
+    }));
+    const [allSyncs, links] = await Promise.all([readSyncCollection(), readSmartlinkCollection()]);
+    expect(allSyncs).toStrictEqual({ items: handle.state.syncs });
+    expect(links).toStrictEqual({ items: handle.state.smartlinks });
+    expect(await listSmartlinksPage(100, 2)).toEqual({
+      items: handle.state.smartlinks.slice(100, 102),
+      offset: 100,
+      limit: 2,
+      total: 103,
+    });
 
-      // The two identical page keys must hit distinct caches even after both requests finish.
-      handle.state.syncs = [];
-      handle.state.smartlinks = [];
-      expect((await listSyncsPage(0, 100)).items).toEqual(allSyncs.items.slice(0, 100));
-      expect((await listSmartlinksPage(0, 100)).items).toEqual(links.items.slice(0, 100));
-    } finally {
-      if (cacheSetting === undefined) delete process.env.SOUNDIIZ_MCP_CACHE_ENABLED;
-      else process.env.SOUNDIIZ_MCP_CACHE_ENABLED = cacheSetting;
-      resetConfigCacheForTest();
-      Object.assign(handle.state, { syncs, smartlinks });
+    // The two identical page keys must hit distinct caches even after both requests finish.
+    handle.state.syncs = [];
+    handle.state.smartlinks = [];
+    expect((await listSyncsPage(0, 100)).items).toEqual(allSyncs.items.slice(0, 100));
+    expect((await listSmartlinksPage(0, 100)).items).toEqual(links.items.slice(0, 100));
+  });
+
+  describe('curated collection responses', () => {
+    const server = new McpServer({ name: 'test-server', version: '1' });
+    const client = new Client({ name: 'test-client', version: '1' });
+
+    beforeAll(async () => {
+      registerCuratedSyncTools(server);
+      registerCuratedSmartlinkTools(server);
+      const [localClient, localServer] = InMemoryTransport.createLinkedPair();
+      await server.connect(localServer);
+      await client.connect(localClient);
+    });
+
+    afterAll(async () => {
+      await client.close();
+      await server.close();
+    });
+
+    beforeEach(() => {
+      handle.state.reportedTotals = { syncs: 7, smartlinks: 11 };
+    });
+
+    async function read(tool: string, args: Record<string, unknown>) {
+      const result = CallToolResultSchema.parse(
+        await client.callTool({ name: 'soundiiz_' + tool, arguments: args })
+      );
+      const first = result.content[0];
+      if (result.isError || first?.type !== 'text') throw new Error('No JSON response for ' + tool);
+      return JSON.parse(first.text);
     }
+
+    it.each([
+      ['syncs_list', {}, { total: 2 }, 7],
+      ['syncs_overview', {}, { total: 2, byStatus: { idle: 2 } }, 7],
+      ['syncs_due', {}, { count: 1, items: [{ id: 1 }] }, 7],
+      ['smartlinks_list', { status: 'draft' }, { total: 0, items: [] }, 11],
+      ['smartlinks_overview', {}, { total: 1, byStatus: { published: 1 } }, 11],
+    ] as const)(
+      '%s preserves local counts and flags the unfiltered upstream total',
+      async (tool, args, expected, reportedTotal) => {
+        const partial = await read(tool, args);
+        delete handle.state.reportedTotals;
+        expect(await read(tool, args)).toStrictEqual(partial);
+        clearCache();
+        const complete = await read(tool, args);
+        expect(complete).toMatchObject(expected);
+        expect(complete).not.toHaveProperty('truncated');
+        expect(complete).not.toHaveProperty('reportedTotal');
+        expect(partial).toStrictEqual({ ...complete, truncated: true, reportedTotal });
+      }
+    );
+
+    it('leaves explicit pages unchanged even if more rows are advertised', async () => {
+      const args = { paginated: true, offset: 0, limit: 1 };
+      const [syncs, links] = await Promise.all([
+        read('syncs_list', args),
+        read('smartlinks_list', { ...args, status: 'draft' }),
+      ]);
+      expect(syncs).toStrictEqual({
+        offset: 0,
+        limit: 1,
+        total: 7,
+        items: [expect.objectContaining({ id: 1 })],
+      });
+      expect(links).toStrictEqual({ offset: 0, limit: 1, total: 11, items: [] });
+    });
   });
 
   it('lists syncs paginated and unrolled', async () => {
@@ -164,13 +230,8 @@ describe('services (mock server)', () => {
   });
 
   it('blocks writes when explicitly disabled', async () => {
-    process.env.SOUNDIIZ_MCP_ALLOW_WRITES = 'false';
+    vi.stubEnv('SOUNDIIZ_MCP_ALLOW_WRITES', 'false');
     resetConfigCacheForTest();
-    try {
-      await expect(triggerSync(1)).rejects.toBeInstanceOf(CallError);
-    } finally {
-      delete process.env.SOUNDIIZ_MCP_ALLOW_WRITES;
-      resetConfigCacheForTest();
-    }
+    await expect(triggerSync(1)).rejects.toBeInstanceOf(CallError);
   });
 });

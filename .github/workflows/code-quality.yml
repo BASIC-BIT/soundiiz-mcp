@@ -14,7 +14,9 @@ permissions:
   pull-requests: read
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # The exception rationale and labels can change without a push. Queue that
+  # check behind the current one and cancel only for a new revision.
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
 jobs:
   quality:
     name: Code quality ratchet

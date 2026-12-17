@@ -56,6 +56,15 @@ System (local-only):
 - `soundiiz_cache_invalidate` — invalidate cache. Args: `scope?` (`all`/`me`/`syncs`/`smartlinks`), `id?`.
 - `soundiiz_config_get` — return the runtime config (with the API key redacted).
 
+## Partial collections
+
+Automatic lists, overviews and the due-sync tool include `truncated: true` when a page is
+empty before the advertised end or the safety cap stops collection. In that case,
+`reportedTotal` is the last valid upstream count before any status or time filter, or
+`null` if no page supplied one. The returned totals and counts still describe only the
+rows collected and matched. Use the list tool with `paginated: true` to fetch a specific
+page. Explicit pages keep their upstream `total` and omit both extra fields.
+
 ## Auto-generated layers
 
 - `soundiiz_read_<operationId>` — enabled by default (one per GET in the spec).

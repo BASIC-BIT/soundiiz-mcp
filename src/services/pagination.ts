@@ -40,15 +40,25 @@ export function listPage<T>(
   });
 }
 
+type Collection<T> =
+  | { items: T[]; truncated?: never; reportedTotal?: never }
+  | { items: T[]; truncated: true; reportedTotal: number | null };
+
 export async function collectPages<T>(
   readPage: (offset: number) => Promise<Page<T>>
-): Promise<{ items: T[]; truncated?: true }> {
+): Promise<Collection<T>> {
   const items: T[] = [];
+  let reportedTotal: number | null = null;
   // Keep the existing safety stop if the API keeps reporting more results.
   for (;;) {
     const page = await readPage(items.length);
     items.push(...page.items);
-    if (items.length >= page.total) return { items };
-    if (!page.items.length || items.length > 10_000) return { items, truncated: true };
+    if (Number.isSafeInteger(page.total) && page.total >= 0) {
+      reportedTotal = page.total;
+      if (items.length >= reportedTotal) return { items };
+    }
+    if (!page.items.length || items.length > 10_000) {
+      return { items, truncated: true, reportedTotal };
+    }
   }
 }

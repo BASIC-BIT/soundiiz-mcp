@@ -5,10 +5,15 @@ it('advances by returned items and stops on an empty page even when more are adv
   const offsets: number[] = [];
   const result = await collectPages((offset) => {
     offsets.push(offset);
-    return Promise.resolve({ items: offset ? [] : [3, 7], offset, limit: 100, total: 500 });
+    return Promise.resolve({
+      items: offset ? [] : [3, 7],
+      offset,
+      limit: 100,
+      total: offset ? 500 : 250,
+    });
   });
   expect(offsets).toEqual([0, 2]);
-  expect(result).toEqual({ items: [3, 7], truncated: true });
+  expect(result).toEqual({ items: [3, 7], truncated: true, reportedTotal: 500 });
 });
 
 it('permits the page at offset 10,000 and stops if the total keeps growing', async () => {
@@ -21,6 +26,7 @@ it('permits the page at offset 10,000 and stops if the total keeps growing', asy
     })
   );
   expect(result.truncated).toBe(true);
+  expect(result.reportedTotal).toBe(10_500);
   expect(result.items).toHaveLength(10_100);
   expect(result.items.at(-1)).toBe(10_000);
 });
@@ -31,6 +37,21 @@ it.each([[], [1, 2]].map((items) => ({ items })))(
     const result = await collectPages((offset) =>
       Promise.resolve({ items, offset, limit: 100, total: items.length })
     );
-    expect(result).toEqual({ items });
+    expect(result).toStrictEqual({ items });
+  }
+);
+
+it.each([null, 100])(
+  'retains the last valid total (%s) if the final page omits it',
+  async (initial) => {
+    const result = await collectPages((offset) =>
+      Promise.resolve({
+        items: offset ? [] : [1],
+        offset,
+        limit: 100,
+        total: offset ? Number.NaN : (initial ?? Number.NaN),
+      })
+    );
+    expect(result).toStrictEqual({ items: [1], truncated: true, reportedTotal: initial });
   }
 );
