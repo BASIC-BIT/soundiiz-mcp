@@ -28,6 +28,21 @@ it('keeps reading when a nonempty page lowers the total below an earlier count',
   expect(result).toStrictEqual({ items: [0, 1, 2] });
 });
 
+it('stops at the earlier advertised total if the last nonempty page omits its count', async () => {
+  const offsets: number[] = [];
+  const result = await collectPages((offset) => {
+    offsets.push(offset);
+    return Promise.resolve({
+      items: [1, 2, 3].slice(offset, offset + 2),
+      offset,
+      limit: 2,
+      total: offset ? Number.NaN : 3,
+    });
+  });
+  expect(offsets).toEqual([0, 2]);
+  expect(result).toStrictEqual({ items: [1, 2, 3] });
+});
+
 it('permits the page at offset 10,000 and stops if the total keeps growing', async () => {
   const result = await collectPages((offset) =>
     Promise.resolve({

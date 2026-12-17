@@ -62,8 +62,8 @@ export async function collectPages<T>(
     if (Number.isSafeInteger(page.total) && page.total >= 0) {
       // An empty overrun page can report zero even though earlier rows are still missing.
       reportedTotal = Math.max(reportedTotal ?? 0, page.total);
-      if (items.length >= reportedTotal) return { items };
     }
+    if (reportedTotal !== null && items.length >= reportedTotal) return { items };
     if (!page.items.length || items.length > 10_000) {
       return { items, truncated: true, reportedTotal };
     }
