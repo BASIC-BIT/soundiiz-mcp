@@ -49,10 +49,6 @@ export function readSyncCollection() {
   return collectPages(listSyncsPage);
 }
 
-export async function listAllSyncs(): Promise<SyncSummary[]> {
-  return (await readSyncCollection()).items;
-}
-
 export async function getSync(id: number): Promise<SyncDetail> {
   return withCache('syncDetail', id, async () => {
     const result = await callOperation({

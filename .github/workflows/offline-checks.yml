@@ -2,17 +2,6 @@ name: Offline checks
 
 on:
   pull_request:
-    paths:
-      - 'src/**'
-      - 'bin/**'
-      - 'specs/**'
-      - 'test/**'
-      - 'scripts/**'
-      - 'package*.json'
-      - 'tsconfig*.json'
-      - 'vitest.config.*'
-      - 'eslint.config.*'
-      - '.github/workflows/offline-checks.yml'
 
 permissions:
   contents: read

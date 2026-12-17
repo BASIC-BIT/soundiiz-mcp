@@ -7,13 +7,13 @@ import { resetRateLimitForTest } from '../src/services/rateLimit.js';
 import {
   deleteSmartlink,
   getSmartlink,
-  listAllSmartlinks,
+  readSmartlinkCollection,
   listSmartlinksPage,
 } from '../src/services/smartlinks/index.js';
 import {
   deleteSync,
   getSync,
-  listAllSyncs,
+  readSyncCollection,
   listSyncsPage,
   triggerSync,
 } from '../src/services/syncs/index.js';
@@ -69,9 +69,12 @@ describe('services (mock server)', () => {
         ...smartlinks[0]!,
         id: index + 501,
       }));
-      const [allSyncs, links] = await Promise.all([listAllSyncs(), listAllSmartlinks()]);
-      expect(allSyncs).toEqual(handle.state.syncs);
-      expect(links).toEqual(handle.state.smartlinks);
+      const [allSyncs, links] = await Promise.all([
+        readSyncCollection(),
+        readSmartlinkCollection(),
+      ]);
+      expect(allSyncs).toStrictEqual({ items: handle.state.syncs });
+      expect(links).toStrictEqual({ items: handle.state.smartlinks });
       expect(await listSmartlinksPage(100, 2)).toEqual({
         items: handle.state.smartlinks.slice(100, 102),
         offset: 100,
@@ -82,8 +85,8 @@ describe('services (mock server)', () => {
       // The two identical page keys must hit distinct caches even after both requests finish.
       handle.state.syncs = [];
       handle.state.smartlinks = [];
-      expect((await listSyncsPage(0, 100)).items).toEqual(allSyncs.slice(0, 100));
-      expect((await listSmartlinksPage(0, 100)).items).toEqual(links.slice(0, 100));
+      expect((await listSyncsPage(0, 100)).items).toEqual(allSyncs.items.slice(0, 100));
+      expect((await listSmartlinksPage(0, 100)).items).toEqual(links.items.slice(0, 100));
     } finally {
       if (cacheSetting === undefined) delete process.env.SOUNDIIZ_MCP_CACHE_ENABLED;
       else process.env.SOUNDIIZ_MCP_CACHE_ENABLED = cacheSetting;
@@ -101,7 +104,7 @@ describe('services (mock server)', () => {
     expect(typeof page.total).toBe('number');
     expect(page.offset).toBe(0);
     expect(page.limit).toBe(10);
-    const all = await listAllSyncs();
+    const { items: all } = await readSyncCollection();
     expect(all.length).toBe(handle.state.syncs.length);
   });
 
@@ -119,7 +122,7 @@ describe('services (mock server)', () => {
   });
 
   it('deletes a sync (write override)', async () => {
-    const all = await listAllSyncs();
+    const { items: all } = await readSyncCollection();
     const target = all[0]!.id;
     await deleteSync(target, { internalOverrideWriteGate: true });
     expect(handle.state.syncs.find((s) => s.id === target)).toBeUndefined();
@@ -133,7 +136,7 @@ describe('services (mock server)', () => {
   });
 
   it('lists all smartlinks (unrolled)', async () => {
-    const all = await listAllSmartlinks();
+    const { items: all } = await readSmartlinkCollection();
     expect(all.length).toBe(handle.state.smartlinks.length);
   });
 

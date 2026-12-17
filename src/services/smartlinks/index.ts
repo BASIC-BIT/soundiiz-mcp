@@ -39,10 +39,6 @@ export function readSmartlinkCollection() {
   return collectPages(listSmartlinksPage);
 }
 
-export async function listAllSmartlinks(): Promise<SmartlinkSummary[]> {
-  return (await readSmartlinkCollection()).items;
-}
-
 export async function getSmartlink(id: number): Promise<SmartlinkSummary> {
   return withCache('smartlinkDetail', id, async () => {
     const result = await callOperation({
