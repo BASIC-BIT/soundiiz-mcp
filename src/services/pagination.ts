@@ -12,7 +12,13 @@ interface WirePage<T> {
   items: T[];
   offset: number | string;
   limit: number | string;
-  total: number | string;
+  total?: unknown;
+}
+
+function parseTotal(value: unknown): number {
+  // Missing totals must stay unknown. Number(null) and Number('') would end collection early.
+  if (typeof value === 'number') return value;
+  return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : Number.NaN;
 }
 
 const listOperations = {
@@ -35,7 +41,7 @@ export function listPage<T>(
       items: data.items,
       offset: Number(data.offset),
       limit: Number(data.limit),
-      total: Number(data.total),
+      total: parseTotal(data.total),
     };
   });
 }

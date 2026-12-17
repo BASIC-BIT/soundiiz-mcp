@@ -40,12 +40,14 @@ export interface MockSmartlink {
   status: 'draft' | 'published';
 }
 
+type ReportedTotal = number | ((offset: number) => unknown);
+
 export interface MockState {
   authToken: string;
   syncs: MockSync[];
   smartlinks: MockSmartlink[];
   triggers: number[];
-  reportedTotals?: { syncs: number; smartlinks: number };
+  reportedTotals?: { syncs: ReportedTotal; smartlinks: ReportedTotal };
 }
 
 export interface MockServerHandle {
@@ -150,7 +152,13 @@ export function defaultState(): MockState {
   };
 }
 
-function paginate<T>(items: T[], offset: number, limit: number, total = items.length) {
+function paginate<T>(
+  items: T[],
+  offset: number,
+  limit: number,
+  reported: ReportedTotal = items.length
+) {
+  const total = typeof reported === 'function' ? reported(offset) : reported;
   const slice = items.slice(offset, offset + limit);
   // Real Soundiiz API returns offset/limit as strings; total as number. Match it.
   return { items: slice, offset: String(offset), limit: String(limit), total };

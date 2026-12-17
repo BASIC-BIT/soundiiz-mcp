@@ -39,7 +39,6 @@ describe('services (mock server)', () => {
     handle = await startMockServer();
     setupMockEnv(handle);
     resetConfigCacheForTest();
-    resetRateLimitForTest();
     await authManager.init();
   });
 
@@ -53,6 +52,7 @@ describe('services (mock server)', () => {
     Object.assign(handle.state, defaultState());
     vi.stubEnv('SOUNDIIZ_MCP_CACHE_ENABLED', 'true');
     resetConfigCacheForTest();
+    resetRateLimitForTest();
     clearCache();
   });
 
@@ -144,6 +144,37 @@ describe('services (mock server)', () => {
         expect(partial).toStrictEqual({ ...complete, truncated: true, reportedTotal });
       }
     );
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+      ['whitespace', ' \t '],
+      ['missing', undefined],
+      ['boolean', false],
+      ['array', []],
+      ['hexadecimal', '0x10'],
+    ] as const)('retains the first reported total when the next one is %s', async (_, value) => {
+      handle.state.reportedTotals = {
+        syncs: (offset) => (offset ? value : ' 7 '),
+        smartlinks: 11,
+      };
+      expect(await read('syncs_list', {})).toMatchObject({
+        total: 2,
+        truncated: true,
+        reportedTotal: 7,
+      });
+    });
+
+    it('accepts a decimal zero count without treating a missing count as zero', async () => {
+      handle.state.smartlinks = [];
+      handle.state.reportedTotals = { syncs: () => null, smartlinks: () => '0' };
+      expect(await read('smartlinks_list', {})).toStrictEqual({ items: [], total: 0 });
+      expect(await read('syncs_list', {})).toMatchObject({
+        total: 2,
+        truncated: true,
+        reportedTotal: null,
+      });
+    });
 
     it('leaves explicit pages unchanged even if more rows are advertised', async () => {
       const args = { paginated: true, offset: 0, limit: 1 };
